@@ -26,27 +26,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           ZIP_FILE="TradeIA_Android_v1.0.0_fonte.zip"
-          test -f "$ZIP_FILE"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Arquivo ZIP principal não encontrado."
+            exit 1
+          fi
+
           mkdir -p TradeIA_Android
           unzip -q "$ZIP_FILE" -d TradeIA_Android
 
-          PROJECT_FILE=$(find TradeIA_Android -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+          PROJECT_FILE=$(find TradeIA_Android -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) -print -quit)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "Arquivo Gradle não encontrado dentro do ZIP."
+            echo "Arquivo settings.gradle não encontrado."
             find TradeIA_Android -maxdepth 5 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "Módulo app não encontrado."
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "Módulo Android app não encontrado."
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Projeto encontrado em: $PROJECT_DIR"
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -55,11 +67,17 @@ jobs:
           java-version: '17'
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
-      - name: Instalar Android SDK
+      - name: Instalar componentes Android
+        shell: bash
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          set -euo pipefail
+
+          sdkmanager "platforms;android-35" \
+                     "build-tools;35.0.0" \
+                     "platform-tools"
+
           yes | sdkmanager --licenses
 
       - name: Configurar Gradle 8.9
@@ -67,27 +85,51 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Validar projeto
+      - name: Validar estrutura do projeto
+        shell: bash
         run: |
-          test -f "$PROJECT_DIR/settings.gradle" || test -f "$PROJECT_DIR/settings.gradle.kts"
-          test -f "$PROJECT_DIR/app/build.gradle" || test -f "$PROJECT_DIR/app/build.gradle.kts"
+          set -euo pipefail
+
+          test -f "$PROJECT_DIR/settings.gradle" || \
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+
+          test -f "$PROJECT_DIR/app/build.gradle" || \
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+
+          echo "Estrutura Gradle validada."
 
       - name: Executar testes
+        shell: bash
         run: |
+          set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           gradle --no-daemon :app:testDebugUnitTest
 
       - name: Gerar APK
+        shell: bash
         run: |
           set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           gradle --no-daemon :app:assembleDebug
 
-          APK_FILE=$(find app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)
-          test -n "$APK_FILE"
-          cp "$APK_FILE" "$GITHUB_WORKSPACE/TradeIA-Android-1.0.0-debug.apk"
+          APK_FILE=$(find app/build/outputs/apk/debug \
+            -type f -name '*.apk' -print -quit)
 
-      - name: Disponibilizar APK
+          if [ -z "$APK_FILE" ]; then
+            echo "APK não foi encontrado após a compilação."
+            exit 1
+          fi
+
+          cp "$APK_FILE" \
+            "$GITHUB_WORKSPACE/TradeIA-Android-1.0.0-debug.apk"
+
+          echo "APK gerado com sucesso."
+
+      - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
         with:
           name: TradeIA-Android-1.0.0-debug
