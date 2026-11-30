@@ -78,8 +78,6 @@ jobs:
                      "build-tools;35.0.0" \
                      "platform-tools"
 
-          yes | sdkmanager --licenses
-
       - name: Configurar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
